@@ -1,0 +1,841 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Five-Day Log">
+<meta name="theme-color" content="#F2F4F6">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>Five-Day Log</title>
+<style>
+/* Layout: one column. A three-part switch (tasks / prayer / meals), a week switcher, day tabs, the chosen day's items as tap rows or chips, then the week and month tallies */
+:root{
+  --bg:#F2F4F6; --surface:#FFFFFF; --ink:#17212C; --muted:#5D6977; --line:#DDE3E9; --track:#E3E8ED;
+  --accent:#A9620A;
+  --c-ai:#0E7A6E; --c-work:#3A5A9E; --c-lang:#7350A6; --c-read:#AE4536; --c-body:#557626;
+  --s-pray:#23704F; --s-early:#A9620A; --s-sunnah:#3A5A9E; --s-quran:#7350A6; --s-qiyam:#2B3F73; --m-food:#B5651D;
+  --f-display:ui-rounded,-apple-system,system-ui,sans-serif;
+  --f-body:-apple-system,system-ui,"Segoe UI",sans-serif;
+  --f-num:ui-monospace,"SFMono-Regular",Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0F151C; --surface:#161F29; --ink:#E5EBF1; --muted:#97A5B4; --line:#27333F; --track:#202B37;
+    --accent:#EDA647;
+    --c-ai:#3EC1AD; --c-work:#8EA8E8; --c-lang:#B89BE8; --c-read:#EA8676; --c-body:#A6C76B;
+    --s-pray:#6CCB9E; --s-early:#EDA647; --s-sunnah:#8EA8E8; --s-quran:#B89BE8; --s-qiyam:#A9B8F2; --m-food:#E79A5B;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0F151C; --surface:#161F29; --ink:#E5EBF1; --muted:#97A5B4; --line:#27333F; --track:#202B37;
+  --accent:#EDA647;
+  --c-ai:#3EC1AD; --c-work:#8EA8E8; --c-lang:#B89BE8; --c-read:#EA8676; --c-body:#A6C76B;
+  --s-pray:#6CCB9E; --s-early:#EDA647; --s-sunnah:#8EA8E8; --s-quran:#B89BE8; --s-qiyam:#A9B8F2; --m-food:#E79A5B;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{
+  background:var(--bg); color:var(--ink); font-family:var(--f-body); font-size:16px; line-height:1.6;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));
+  padding-right:max(16px, env(safe-area-inset-right, 0px));
+  padding-block:28px 56px;
+}
+.page{max-width:620px; margin:0 auto; display:flex; flex-direction:column; gap:22px}
+h1,h2,h3,p{margin:0}
+.num{font-family:var(--f-num); font-variant-numeric:tabular-nums; letter-spacing:0}
+button{font:inherit; color:inherit}
+
+/* header */
+.top{display:flex; flex-direction:column; gap:10px}
+.eyebrow{font-size:13px; color:var(--muted); font-weight:500}
+h1{font-family:var(--f-display); font-weight:700; font-size:clamp(32px, 8.5vw, 46px); line-height:1.05; letter-spacing:-0.01em; text-wrap:balance}
+.lede{font-size:15.5px; max-width:60ch}
+.sync{font-size:13px; color:var(--muted); display:flex; align-items:center; gap:8px}
+.sync::before{content:""; width:8px; height:8px; border-radius:50%; background:var(--track); flex:none}
+.sync[data-s="ok"]::before{background:var(--c-body)}
+.sync[data-s="saving"]::before{background:var(--accent)}
+.sync[data-s="err"]{color:var(--c-read)}
+.sync[data-s="err"]::before{background:var(--c-read)}
+
+/* part switch */
+.parts{display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:4px; padding:4px; background:var(--track); border-radius:14px}
+.part{border:0; background:transparent; border-radius:10px; padding:10px 8px; font-weight:600; font-size:15.5px; cursor:pointer; color:var(--muted)}
+.part[aria-selected="true"]{background:var(--surface); color:var(--ink); box-shadow:inset 0 0 0 1px var(--line)}
+.part:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+
+/* week switcher */
+.weeknav{display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; gap:8px}
+.wbtn{width:44px; height:44px; border-radius:50%; border:1px solid var(--line); background:var(--surface); display:grid; place-items:center; cursor:pointer}
+.wbtn svg{width:18px; height:18px}
+.wbtn:disabled{opacity:.35; cursor:default}
+.wbtn:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.wlabel{text-align:center; display:flex; flex-direction:column; line-height:1.35}
+.wlabel b{font-weight:600; font-size:15px}
+.wlabel span{font-size:12.5px; color:var(--muted)}
+
+/* day tabs */
+.tabs{display:grid; gap:6px}
+.tabs.seven{gap:4px}
+.tab{display:flex; flex-direction:column; align-items:center; gap:2px; padding:10px 2px 9px; border:1px solid var(--line); border-radius:12px; background:var(--surface); cursor:pointer; min-width:0}
+.tab .today{font-size:10.5px; font-weight:600; color:var(--accent); line-height:1; text-transform:uppercase; letter-spacing:.06em}
+.tab .today.off{visibility:hidden}
+.tab .dn{font-size:13px; font-weight:600; white-space:nowrap}
+.tab .dd{font-size:11.5px; color:var(--muted); white-space:nowrap}
+.tab .dc{font-size:12px; color:var(--muted); margin-top:3px; white-space:nowrap}
+.tabs.seven .tab{padding:9px 1px 8px; border-radius:10px}
+.tabs.seven .dn{font-size:12px}
+.tabs.seven .dc{font-size:10.5px}
+.tab .bar{width:70%; height:4px; border-radius:2px; background:var(--track); overflow:hidden; margin-top:2px}
+.tab .bar i{display:block; height:100%; background:var(--accent)}
+.tab[aria-selected="true"]{border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent)}
+.tab[aria-selected="true"] .dc{color:var(--ink)}
+.tab:disabled{cursor:default; background:transparent; border-style:dashed}
+.tab:disabled .dn, .tab:disabled .dd{color:var(--muted)}
+.tab:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+
+/* day panel */
+.panel{display:flex; flex-direction:column; gap:6px}
+.dayhead{display:flex; align-items:baseline; justify-content:space-between; gap:12px; flex-wrap:wrap}
+.dayhead h2{font-family:var(--f-display); font-weight:500; font-size:25px; line-height:1.2}
+.dayhead .cnt{font-size:14px; color:var(--muted)}
+.dayhead .cnt b{color:var(--ink); font-weight:600}
+.daynote{font-size:13.5px; color:var(--muted)}
+.tasks{list-style:none; margin:0; padding:0; background:var(--surface); border:1px solid var(--line); border-radius:14px; overflow:hidden}
+.tasks li + li{border-top:1px solid var(--line)}
+.trow{display:grid; grid-template-columns:64px minmax(0,1fr) 36px; align-items:center; gap:12px; width:100%; padding:13px 14px; background:none; border:0; text-align:start; cursor:pointer}
+.trow:hover{background:color-mix(in srgb, var(--cc) 6%, var(--surface))}
+.trow:focus-visible{outline:2px solid var(--accent); outline-offset:-2px}
+.trow:disabled{cursor:default; opacity:.55}
+.trow:disabled:hover{background:none}
+.tt{font-size:14px; line-height:1.3; white-space:nowrap}
+.tt .ap{font-family:var(--f-body); font-size:11px; color:var(--muted); margin-inline-start:3px}
+.tb{min-width:0; display:flex; flex-direction:column; gap:1px}
+.tb .cat{font-size:11.5px; font-weight:600; color:var(--cc); text-transform:uppercase; letter-spacing:.05em}
+.tb .name{font-size:16.5px; font-weight:600; line-height:1.4}
+.chk{width:32px; height:32px; border-radius:50%; border:1.5px solid var(--line); display:grid; place-items:center; color:transparent; justify-self:end}
+.chk svg{width:15px; height:15px}
+.trow[aria-pressed="true"] .chk{background:var(--cc); border-color:var(--cc); color:var(--surface)}
+.trow[aria-pressed="true"] .name{color:var(--muted); text-decoration:line-through; text-decoration-color:var(--muted)}
+
+/* prayer groups */
+.sgroups{display:flex; flex-direction:column; background:var(--surface); border:1px solid var(--line); border-radius:14px; overflow:hidden}
+.sg{display:flex; flex-direction:column; gap:10px; padding:14px}
+.sg + .sg{border-top:1px solid var(--line)}
+.sg h3{font-family:var(--f-display); font-weight:500; font-size:19px; line-height:1.2; display:flex; align-items:baseline; justify-content:space-between; gap:8px}
+.sg h3 .c{font-family:var(--f-num); font-variant-numeric:tabular-nums; font-size:12.5px; color:var(--muted)}
+.chips{display:flex; flex-wrap:wrap; gap:8px}
+.chip{display:inline-flex; align-items:center; gap:8px; min-height:42px; padding-block:8px; padding-inline-start:10px; padding-inline-end:14px; border:1px solid var(--line); border-radius:999px; background:var(--surface); cursor:pointer; font-size:14.5px; line-height:1.3; text-align:start}
+.chip .ic{width:20px; height:20px; border-radius:50%; border:1.5px solid var(--line); display:grid; place-items:center; color:transparent; flex:none}
+.chip .ic svg{width:12px; height:12px}
+.chip:hover{border-color:var(--cc)}
+.chip[aria-pressed="true"]{border-color:var(--cc); background:color-mix(in srgb, var(--cc) 12%, var(--surface))}
+.chip[aria-pressed="true"] .ic{background:var(--cc); border-color:var(--cc); color:var(--surface)}
+.chip:disabled{opacity:.55; cursor:default}
+.chip:disabled:hover{border-color:var(--line)}
+.chip:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+
+/* meals */
+.tt.kcal{display:flex; flex-direction:column; line-height:1.2}
+.tt.kcal .num{font-size:15px}
+.tt.kcal small{font-size:11px; color:var(--muted)}
+.tb .mac{font-size:12.5px; color:var(--muted); line-height:1.5}
+.daysum{display:flex; flex-direction:column; gap:10px; background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:14px; margin-top:6px}
+.daysum h3{font-size:15px; font-weight:600}
+
+/* tallies */
+.tally{display:flex; flex-direction:column; gap:14px; background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:18px 16px}
+.tally-head{display:flex; align-items:baseline; justify-content:space-between; gap:12px; flex-wrap:wrap}
+.tally h2{font-family:var(--f-display); font-weight:500; font-size:23px}
+.tally-head .rng{font-size:13px; color:var(--muted)}
+.final{font-size:12px; font-weight:600; color:var(--accent); border:1px solid var(--accent); border-radius:999px; padding:1px 9px}
+.stats{display:grid; grid-template-columns:repeat(3, minmax(0,1fr))}
+.stat{display:flex; flex-direction:column; gap:2px; padding-inline:12px; border-inline-start:1px solid var(--line)}
+.stat:first-child{border-inline-start:0; padding-inline-start:0}
+.stat .v{font-family:var(--f-num); font-variant-numeric:tabular-nums; font-size:30px; line-height:1.1}
+.stat .v small{font-size:14px; color:var(--muted)}
+.stat .l{font-size:13px; color:var(--muted)}
+.stat.miss .v{color:var(--c-read)}
+.most{font-size:14.5px; border-top:1px solid var(--line); padding-top:12px}
+.most b{font-weight:600}
+.gridwrap{overflow-x:auto; margin-inline:-4px}
+table.grid{border-collapse:collapse; width:100%; font-size:13px}
+.grid th, .grid td{padding:7px 2px; text-align:center; border-bottom:1px solid var(--line)}
+.grid tbody tr:last-child th, .grid tbody tr:last-child td{border-bottom:0}
+.grid thead th{font-weight:500; color:var(--muted); font-size:11.5px; line-height:1.25; vertical-align:bottom}
+.grid thead th.sel{color:var(--accent); font-weight:600}
+.grid th[scope="row"]{text-align:start; font-weight:500; white-space:nowrap; padding-inline-end:8px}
+.grid td.tot{font-family:var(--f-num); font-variant-numeric:tabular-nums; color:var(--muted); font-size:12.5px}
+.dot{display:inline-grid; place-items:center; width:16px; height:16px; border-radius:50%; vertical-align:middle}
+.dot.done{background:var(--cc)}
+.dot.miss{color:var(--c-read); font-size:15px; line-height:1; font-weight:600}
+.dot.left{border:1.5px dashed var(--line)}
+.dot.off{color:var(--line); font-size:13px}
+.key{display:flex; flex-wrap:wrap; gap:6px 16px; font-size:12.5px; color:var(--muted)}
+.key span{display:inline-flex; align-items:center; gap:6px}
+.key .dot.done{--cc:var(--muted)}
+
+/* month */
+.mhead{display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; gap:8px}
+.mt{display:flex; flex-direction:column; align-items:center; gap:2px; line-height:1.3; text-align:center; min-width:0}
+.mt h2{font-family:var(--f-display); font-weight:500; font-size:23px}
+.mt .mn{font-size:13.5px; color:var(--muted); display:flex; align-items:center; gap:8px}
+.sub{font-size:12px; font-weight:600; color:var(--muted); border-top:1px solid var(--line); padding-top:12px; text-transform:uppercase; letter-spacing:.05em}
+.rows{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px}
+.row{display:grid; grid-template-columns:minmax(0,8.5em) minmax(0,1fr) 4.4em; align-items:center; gap:10px; font-size:13.5px}
+.rows.wide .row{grid-template-columns:minmax(0,5em) minmax(0,1fr) 7.6em}
+.row .rl{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.row .rb{height:8px; border-radius:4px; background:var(--track); overflow:hidden}
+.row .rb i{display:block; height:100%; background:var(--cc, var(--accent)); border-radius:4px}
+.row .rv{font-family:var(--f-num); font-variant-numeric:tabular-nums; font-size:12.5px; color:var(--muted); text-align:end}
+
+.foot{font-size:14px}
+.foot a{color:var(--c-work); text-underline-offset:3px}
+.foot a:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+
+@media (max-width:420px){
+  .trow{grid-template-columns:58px minmax(0,1fr) 34px; gap:10px; padding:12px 10px}
+  .stat .v{font-size:26px}
+  .stat{padding-inline:8px}
+  .chip{font-size:14px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+body{padding-top:calc(28px + env(safe-area-inset-top,0px)); padding-bottom:calc(56px + env(safe-area-inset-bottom,0px))}
+.copybar{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+.copybtn{border:1px solid var(--line); background:var(--surface); border-radius:12px; padding:10px 14px; font-weight:600; cursor:pointer}
+.copybtn:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.copymsg{font-size:13px; color:var(--muted)}
+#copybox{width:100%; min-height:120px; font:13px/1.5 ui-monospace,Menlo,monospace; border:1px solid var(--line); border-radius:10px; padding:10px; background:var(--surface); color:var(--ink)}
+</style>
+</head><body>
+<div class="page" lang="en">
+  <header class="top">
+    <p class="eyebrow" id="eyebrow">Sunday to Thursday · Friday and Saturday don't count · Review every Sunday</p>
+    <h1>Five-Day Log</h1>
+    <p class="lede">Three parts: daily tasks, prayer, and meals. Tap anything you do to check it off, and each part keeps its own weekly and monthly tally below. A new day starts at 3:30 AM, and a finished day locks. Works offline. Your checks stay on this phone.</p>
+    <p class="sync" id="sync" role="status" data-s="ok">Saved on this phone. Works without internet.</p>
+  </header>
+
+  <div class="parts" role="tablist" aria-label="Log parts">
+    <button class="part" type="button" role="tab" id="part-tasks" aria-selected="true">Tasks</button>
+    <button class="part" type="button" role="tab" id="part-salah" aria-selected="false">Prayer</button>
+    <button class="part" type="button" role="tab" id="part-meals" aria-selected="false">Meals</button>
+  </div>
+
+  <div class="weeknav">
+    <button class="wbtn" type="button" id="wPrev" aria-label="Previous week"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l-6 6 6 6"/></svg></button>
+    <div class="wlabel" aria-live="polite"><b id="wTitle">This week</b><span id="wRange"></span></div>
+    <button class="wbtn" type="button" id="wNext" aria-label="Next week"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4l6 6-6 6"/></svg></button>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Days of the week" id="tabs"></div>
+
+  <section class="panel" role="tabpanel" id="panel" aria-labelledby="dayTitle">
+    <div class="dayhead">
+      <h2 id="dayTitle">Today</h2>
+      <span class="cnt" id="dayCount"></span>
+    </div>
+    <p class="daynote" id="dayNote"></p>
+    <ul class="tasks" id="tasks"></ul>
+    <div class="sgroups" id="sgroups" hidden></div>
+    <div class="daysum" id="daysum" hidden>
+      <h3>Today's total vs. target</h3>
+      <ul class="rows wide" id="daysumRows"></ul>
+    </div>
+  </section>
+
+  <section class="tally" aria-labelledby="tallyTitle">
+    <div class="tally-head">
+      <h2 id="tallyTitle">This week</h2>
+      <span class="rng" id="tRange"></span>
+      <span class="final" id="final" hidden>Final</span>
+    </div>
+    <div class="stats">
+      <div class="stat"><span class="v" id="sDone">0<small>/0</small></span><span class="l">Done</span></div>
+      <div class="stat miss"><span class="v" id="sMiss">0</span><span class="l">Missed</span></div>
+      <div class="stat"><span class="v" id="sLeft">0</span><span class="l">Left</span></div>
+    </div>
+    <p class="most" id="most"></p>
+    <div class="gridwrap" id="gridwrap"><table class="grid" id="grid"></table></div>
+    <p class="sub" id="wRowsSub" hidden>Each type: how often you did it</p>
+    <ul class="rows" id="wRows" hidden></ul>
+    <p class="sub" id="wExtraSub" hidden>Average eaten per day, finished days</p>
+    <ul class="rows wide" id="wExtra" hidden></ul>
+    <div class="key" id="key">
+      <span><i class="dot done"></i>Done</span>
+      <span><i class="dot miss" aria-hidden="true">×</i>Missed</span>
+      <span><i class="dot left"></i>Still open</span>
+    </div>
+  </section>
+
+  <section class="tally" aria-labelledby="mTitle">
+    <div class="mhead">
+      <button class="wbtn" type="button" id="mPrev" aria-label="Previous month"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l-6 6 6 6"/></svg></button>
+      <div class="mt" aria-live="polite">
+        <h2 id="mTitle">This month</h2>
+        <span class="mn"><span id="mName"></span><span class="final" id="mFinal" hidden>Final</span></span>
+      </div>
+      <button class="wbtn" type="button" id="mNext" aria-label="Next month"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4l6 6-6 6"/></svg></button>
+    </div>
+    <div class="stats">
+      <div class="stat"><span class="v" id="mDone">0<small>/0</small></span><span class="l">Done</span></div>
+      <div class="stat miss"><span class="v" id="mMiss">0</span><span class="l">Missed</span></div>
+      <div class="stat"><span class="v" id="mLeft">0</span><span class="l">Left</span></div>
+    </div>
+    <p class="most" id="mMost"></p>
+    <p class="sub">Each week this month</p>
+    <ul class="rows" id="mWeeks"></ul>
+    <p class="sub" id="mItemsSub">Each task: days done out of days passed</p>
+    <ul class="rows" id="mItems"></ul>
+    <p class="sub" id="mExtraSub" hidden>Average eaten per day, finished days</p>
+    <ul class="rows wide" id="mExtra" hidden></ul>
+  </section>
+
+  <section class="tally" aria-labelledby="cpTitle">
+    <h2 id="cpTitle">Send the week to Claude</h2>
+    <p class="most" style="border:0;padding:0">On Sunday, tap the button, then paste the text into your chat with Claude for the weekly review.</p>
+    <div class="copybar"><button class="copybtn" type="button" id="copyWeek">Copy last week</button><button class="copybtn" type="button" id="copyThis">Copy this week</button><span class="copymsg" id="copyMsg" role="status"></span></div>
+    <textarea id="copybox" readonly hidden aria-label="Week summary"></textarea>
+  </section>
+
+  <p class="foot"><a href="https://claude.ai/artifact/1DY458zDcqNmY99MqWPYQ4" target="_blank" rel="noopener">Full schedule and why each time was chosen</a></p>
+</div>
+
+<script>
+(function(){
+  var CHECK_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
+  var DN = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+  var DS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+  var MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  var MONL = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+
+  // ---------- part 1: daily tasks ----------
+  // Stored ids stay the same so past weeks keep their checks (cy1/cy2 are the two AI engineering sessions).
+  var TASKS = [
+    {id:"wake",   t:"03:30", title:"Up at 3:30",                  g:"Wake 3:30",        cat:"body"},
+    {id:"cy1",    t:"03:40", title:"AI engineering · morning",    g:"AI · morning",     cat:"ai"},
+    {id:"vocab",  t:"05:00", title:"Vocab review with breakfast", g:"Vocab",            cat:"lang"},
+    {id:"cy2",    t:"14:50", title:"AI engineering · hands-on",   g:"AI · hands-on",    cat:"ai"},
+    {id:"tasks",  t:"15:40", title:"Work tasks",                  g:"Work tasks",       cat:"work"},
+    {id:"gym",    t:"18:15", title:"Gym",                         g:"Gym",              cat:"body"},
+    {id:"review", t:"19:40", title:"Institute review",            g:"Institute review", cat:"lang"},
+    {id:"book",   t:"20:00", title:"Reading",                     g:"Reading",          cat:"read"},
+    {id:"sleep",  t:"20:30", title:"Asleep by 8:30",              g:"Sleep 8:30",       cat:"body"}
+  ];
+  var TCAT = {
+    ai:{n:"AI engineering", v:"--c-ai"}, work:{n:"Work", v:"--c-work"},
+    lang:{n:"Language", v:"--c-lang"}, read:{n:"Reading", v:"--c-read"}, body:{n:"Body & sleep", v:"--c-body"}
+  };
+  var taskById = {}; TASKS.forEach(function(t){ taskById[t.id] = t; });
+
+  // ---------- part 2: prayer ----------
+  var SCAT = {
+    pray:{n:"Prayers", v:"--s-pray"}, early:{n:"Went early", v:"--s-early"}, sunnah:{n:"Sunnah prayers", v:"--s-sunnah"},
+    quran:{n:"Quran after Dhuhr", v:"--s-quran"}, qiyam:{n:"Qiyam al-Layl", v:"--s-qiyam"}
+  };
+  var PRAYERS = [
+    {id:"fajr",    name:"Fajr",    sunnah:[{id:"fajr_sunnah", label:"Sunnah · 2 before"}]},
+    {id:"dhuhr",   name:"Dhuhr",   fri:"Jumu'ah", sunnah:[
+      {id:"dhuhr_sb", label:"Sunnah before · 4", notFri:true},
+      {id:"dhuhr_sa", label:"Sunnah after · 2", friLabel:"Sunnah after"}]},
+    {id:"asr",     name:"Asr",     sunnah:[]},
+    {id:"maghrib", name:"Maghrib", sunnah:[{id:"maghrib_sunnah", label:"Sunnah · 2 after"}]},
+    {id:"isha",    name:"Isha",    sunnah:[{id:"isha_sunnah", label:"Sunnah · 2 after"}]}
+  ];
+
+  // ---------- part 3: meals ----------
+  var MEALS = [
+    {id:"breakfast", name:"Breakfast",            g:"Breakfast", p:40, c:85,  f:22, kcal:700},
+    {id:"lunch",     name:"Lunch (biggest meal)", g:"Lunch",     p:40, c:105, f:22, kcal:780},
+    {id:"snack",     name:"Snack",                g:"Snack",     p:35, c:90,  f:9,  kcal:580},
+    {id:"dinner",    name:"Dinner (last meal)",   g:"Dinner",    p:35, c:50,  f:12, kcal:445}
+  ];
+  var mealById = {}; MEALS.forEach(function(m){ mealById[m.id] = m; });
+  var MACROS = [{k:"p", n:"Protein", u:" g"}, {k:"c", n:"Carbs", u:" g"}, {k:"f", n:"Fat", u:" g"}, {k:"kcal", n:"Calories", u:""}];
+  var TARGET = {p:150, c:330, f:65, kcal:2505};
+  function macroSum(o){
+    var s = {p:0, c:0, f:0, kcal:0};
+    MEALS.forEach(function(m){ if(o && o[m.id]){ s.p += m.p; s.c += m.c; s.f += m.f; s.kcal += m.kcal; } });
+    return s;
+  }
+
+  function pad(n){ return (n<10?"0":"")+n; }
+  function keyOf(d){ return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
+  function parse(k){ var p=k.split("-"); return new Date(+p[0], +p[1]-1, +p[2], 12); }
+  function addDays(k, n){ var d=parse(k); d.setDate(d.getDate()+n); return keyOf(d); }
+  function sundayOf(k){ var d=parse(k); d.setDate(d.getDate()-d.getDay()); return keyOf(d); }
+  function dlabel(k){ var d=parse(k); return MON[d.getMonth()]+" "+d.getDate(); }
+  function fmt(t){ var p=t.split(":"), h=+p[0], m=+p[1], ap=h<12?"AM":"PM", h12=h%12===0?12:h%12; return {n:h12+":"+pad(m), ap:ap}; }
+  function el(tag, cls, html){ var e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
+  function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];}); }
+  function n0(x){ return String(x).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+
+  function salahGroups(k){
+    var fri = parse(k).getDay() === 5;
+    var gs = [{id:"night", name:"Last part of the night", items:[{id:"qiyam", label:"Qiyam al-Layl", cat:"qiyam"}]}];
+    PRAYERS.forEach(function(p){
+      var items = [{id:p.id+"_pray", label:"Prayed", cat:"pray"}, {id:p.id+"_early", label:"Went early", cat:"early"}];
+      p.sunnah.forEach(function(s){ if(fri && s.notFri) return; items.push({id:s.id, label:(fri && s.friLabel) ? s.friLabel : s.label, cat:"sunnah"}); });
+      if(p.id === "dhuhr") items.push({id:p.id+"_quran", label:"Quran after", cat:"quran"});
+      gs.push({id:p.id, name:(fri && p.fri) ? p.fri : p.name, items:items});
+    });
+    return gs;
+  }
+  function salahItems(k){ var out=[]; salahGroups(k).forEach(function(g){ g.items.forEach(function(i){ out.push(i); }); }); return out; }
+
+  var PARTS = {
+    tasks:{
+      key:"tasks", coll:"days", start:"2026-10-27", nDays:5,
+      items:function(){ return TASKS; },
+      rowKey:function(it){ return it.id; },
+      rowOrder:TASKS.map(function(t){ return t.id; }),
+      rowLabel:function(r, long){ return long ? taskById[r].title : taskById[r].g; },
+      rowColor:function(r){ return TCAT[taskById[r].cat].v; },
+      eyebrow:"Sunday to Thursday · Friday and Saturday don't count · Review every Sunday",
+      lastName:"Thu",
+      itemsSub:"Each task: days done out of days passed"
+    },
+    salah:{
+      key:"salah", coll:"salah", start:"2026-10-28", nDays:7,
+      items:salahItems,
+      rowKey:function(it){ return it.cat; },
+      rowOrder:["pray","early","sunnah","quran","qiyam"],
+      rowLabel:function(r){ return SCAT[r].n; },
+      rowColor:function(r){ return SCAT[r].v; },
+      eyebrow:"Every day · The five prayers and their sunnah, going early, qiyam, and Quran after Dhuhr",
+      lastName:"Sat",
+      itemsSub:"Each type: how often you did it"
+    },
+    meals:{
+      key:"meals", coll:"meals", start:"2026-10-28", nDays:7,
+      items:function(){ return MEALS; },
+      rowKey:function(it){ return it.id; },
+      rowOrder:MEALS.map(function(m){ return m.id; }),
+      rowLabel:function(r, long){ return long ? mealById[r].name : mealById[r].g; },
+      rowColor:function(){ return "--m-food"; },
+      eyebrow:"Every day · 4 meals · 150 g protein and 2,505 kcal a day",
+      lastName:"Sat",
+      itemsSub:"Each meal: days eaten out of days passed"
+    }
+  };
+
+  // The day turns over at 3:30 AM, not midnight.
+  function dayNow(){ return keyOf(new Date(Date.now() - 210*60000)); }
+  var today = dayNow();
+  var FIRST_WEEK = "2026-10-25";
+  var thisWeek = sundayOf(today); if(thisWeek < FIRST_WEEK) thisWeek = FIRST_WEEK;
+  var week = thisWeek;
+  var FIRST_MONTH = "2026-10";
+  var thisMonth = today.slice(0,7); if(thisMonth < FIRST_MONTH) thisMonth = FIRST_MONTH;
+  var month = thisMonth;
+
+  var partKey = "tasks";
+  try{ var pk = localStorage.getItem("sijil-part"); if(pk === "tasks" || pk === "salah" || pk === "meals") partKey = pk; }catch(e){}
+  function P(){ return PARTS[partKey]; }
+
+  function phase(k){ return k < today ? "past" : (k === today ? "today" : "future"); }
+  function weekDays(part, w){
+    var out = [];
+    for(var i=0;i<part.nDays;i++){ var k=addDays(w,i); out.push({k:k, name:DN[i], short:DS[i], date:dlabel(k), n:String(parse(k).getDate()), counted:k>=part.start}); }
+    return out;
+  }
+  function pickDay(part, w){
+    var ds = weekDays(part, w).filter(function(d){ return d.counted; });
+    if(!ds.length) return weekDays(part, w)[0].k;
+    for(var i=0;i<ds.length;i++) if(ds[i].k === today) return today;
+    var past = ds.filter(function(d){ return d.k < today; });
+    return past.length ? past[past.length-1].k : ds[0].k;
+  }
+  var sel = {tasks:pickDay(PARTS.tasks, week), salah:pickDay(PARTS.salah, week), meals:pickDay(PARTS.meals, week)};
+
+  // A page left open past 3:30 AM must move to the new day, or taps land on yesterday.
+  function refreshDay(){
+    var t = dayNow();
+    if(t === today) return;
+    today = t;
+    thisWeek = sundayOf(today); if(thisWeek < FIRST_WEEK) thisWeek = FIRST_WEEK;
+    thisMonth = today.slice(0,7); if(thisMonth < FIRST_MONTH) thisMonth = FIRST_MONTH;
+    week = thisWeek; month = thisMonth;
+    sel.tasks = pickDay(PARTS.tasks, week); sel.salah = pickDay(PARTS.salah, week); sel.meals = pickDay(PARTS.meals, week);
+    render();
+  }
+
+  var state = {days:{}, salah:{}, meals:{}};
+  var mode = "local";
+  var ready = {};          // collection -> first snapshot arrived
+  var db = null, writing = {}, pending = {}, exists = {};
+  var LS = "sijil-v2";
+
+  // ---------- sync status ----------
+  var syncEl = document.getElementById("sync");
+  function setSync(s){
+    var txt = {
+      loading:"Loading your checks…",
+      ok:"Checks save to your account, so you see them on any device.",
+      saving:"Saving…",
+      err:"Your last check didn't save. Check your connection and tap it again.",
+      local:"Checks save on this device only."
+    }[s];
+    syncEl.dataset.s = s; syncEl.textContent = txt;
+  }
+
+  // ---------- storage ----------
+  function loadLocal(){ try{ var s=JSON.parse(localStorage.getItem(LS)||"{}"); if(s && typeof s==="object"){ state.days = s.days || {}; state.salah = s.salah || {}; state.meals = s.meals || {}; } }catch(e){} }
+  function saveLocal(){ try{ localStorage.setItem(LS, JSON.stringify(state)); }catch(e){} }
+  function clean(part, k, b){ var o={}; part.items(k).forEach(function(it){ if(b && b[it.id]===true) o[it.id]=true; }); return o; }
+  function isReady(part){ return mode === "local" || (mode === "db" && !!ready[part.coll]); }
+
+  function persist(part, k, id, val){
+    if(mode !== "db"){ saveLocal(); return; }
+    var wk = part.coll + "/" + k;
+    var ch = pending[wk] || (pending[wk] = {});
+    ch[id] = val;
+    flush(part, k, false);
+  }
+  // Each tap writes only the mark it changed, so an older view open on another device can't bring back old marks.
+  function flush(part, k, retried){
+    var wk = part.coll + "/" + k;
+    if(writing[wk] || !pending[wk]) return;
+    var ch = pending[wk]; delete pending[wk];
+    writing[wk] = true; setSync("saving");
+    var ref = db.doc(wk);
+    var op = exists[wk] ? ref.update(ch) : ref.set(clean(part, k, state[part.coll][k]));
+    op.then(function(){
+      exists[wk] = true; delete writing[wk];
+      if(pending[wk]) flush(part, k, false); else setSync("ok");
+    }, function(e){
+      delete writing[wk];
+      var code = e && e.code;
+      if(!retried && (code === "unavailable" || (code === "invalid_argument" && exists[wk]))){
+        if(code === "invalid_argument") exists[wk] = false;
+        pending[wk] = Object.assign({}, ch, pending[wk] || {});
+        setTimeout(function(){ flush(part, k, true); }, code === "unavailable" ? 600 + Math.random()*900 : 0);
+      } else { setSync("err"); }
+    });
+  }
+
+  function toggle(part, k, id){
+    if(dayNow() !== today){ refreshDay(); return; }
+    if(!isReady(part) || k !== today || k < part.start) return;
+    var o = clean(part, k, state[part.coll][k]);
+    var val = !o[id];
+    if(val) o[id] = true; else delete o[id];
+    state[part.coll][k] = o;
+    render();
+    persist(part, k, id, val);
+  }
+
+  // ---------- tallies ----------
+  function countDone(part, k){ var o=state[part.coll][k]||{}, n=0; part.items(k).forEach(function(it){ if(o[it.id]) n++; }); return n; }
+  function tally(part, ks){
+    var r = {total:0, done:0, miss:0, left:0, pastN:0, rows:{}};
+    part.rowOrder.forEach(function(rk){ r.rows[rk] = {done:0, poss:0, miss:0, past:0}; });
+    ks.forEach(function(k){
+      var ph = phase(k), s = state[part.coll][k] || {};
+      if(ph === "past") r.pastN++;
+      part.items(k).forEach(function(it){
+        var row = r.rows[part.rowKey(it)];
+        r.total++;
+        if(ph !== "future") row.poss++;
+        if(ph === "past") row.past++;
+        if(s[it.id]){ r.done++; row.done++; }
+        else if(ph === "past"){ r.miss++; row.miss++; }
+        else r.left++;
+      });
+    });
+    return r;
+  }
+  function mostHTML(part, r, scope){
+    if(r.pastN === 0) return esc(scope === "month" ? "This fills in day by day. By the end of the month you'll see everything you did here." : "Anything you don't check before its day ends counts as missed.");
+    if(r.miss === 0) return esc(scope === "month" ? "Nothing missed this month so far." : "Nothing missed this week so far. Keep it up.");
+    var best = null;
+    part.rowOrder.forEach(function(rk){
+      var x = r.rows[rk]; if(!x.miss || !x.past) return;
+      if(!best || x.miss * best.past > best.miss * x.past) best = {miss:x.miss, past:x.past};
+    });
+    var top = part.rowOrder.filter(function(rk){ var x=r.rows[rk]; return x.miss && x.past && x.miss * best.past === best.miss * x.past; });
+    return 'Missed most' + (scope === "month" ? " this month" : "") + ': ' + top.map(function(rk){
+      var x = r.rows[rk];
+      return '<b>' + esc(part.rowLabel(rk, true)) + '</b> (<span class="num">' + x.miss + '</span> of <span class="num">' + x.past + '</span>)';
+    }).join(", ");
+  }
+  function rowHTML(label, frac, val, cc){
+    return '<li class="row"><span class="rl">'+esc(label)+'</span><span class="rb" aria-hidden="true"><i style="width:'+Math.round(frac*100)+'%'+(cc?';--cc:var('+cc+')':'')+'"></i></span><span class="rv">'+val+'</span></li>';
+  }
+  function macroRows(sum, days){
+    return MACROS.map(function(m){
+      var v = Math.round(sum[m.k] / days);
+      return rowHTML(m.n, Math.min(1, v / TARGET[m.k]), n0(v) + "/" + n0(TARGET[m.k]) + m.u, "--m-food");
+    }).join("");
+  }
+  function avgHTML(part, ks){
+    if(part.key !== "meals") return "";
+    var past = ks.filter(function(k){ return phase(k) === "past"; });
+    if(!past.length) return "";
+    var sum = {p:0, c:0, f:0, kcal:0};
+    past.forEach(function(k){ var t = macroSum(state.meals[k] || {}); MACROS.forEach(function(m){ sum[m.k] += t[m.k]; }); });
+    return macroRows(sum, past.length);
+  }
+  function itemRows(part, r){
+    return part.rowOrder.map(function(rk){
+      var x = r.rows[rk];
+      return rowHTML(part.rowLabel(rk), x.poss ? x.done/x.poss : 0, x.done + "/" + x.poss, part.rowColor(rk));
+    }).join("");
+  }
+
+  // ---------- month ----------
+  function addMonth(m, n){ var p=m.split("-"), d=new Date(+p[0], +p[1]-1+n, 1, 12); return d.getFullYear()+"-"+pad(d.getMonth()+1); }
+  function monthDays(part, m){
+    var p=m.split("-"), mo=+p[1]-1, d=new Date(+p[0], mo, 1, 12), out=[];
+    while(d.getMonth()===mo){ var k=keyOf(d); if(d.getDay() < part.nDays && k >= part.start) out.push(k); d.setDate(d.getDate()+1); }
+    return out;
+  }
+
+  // ---------- controls ----------
+  function setPart(k){
+    partKey = k;
+    try{ localStorage.setItem("sijil-part", k); }catch(e){}
+    render();
+  }
+  document.getElementById("part-tasks").addEventListener("click", function(){ setPart("tasks"); });
+  document.getElementById("part-salah").addEventListener("click", function(){ setPart("salah"); });
+  document.getElementById("part-meals").addEventListener("click", function(){ setPart("meals"); });
+  function reselect(){ sel.tasks = pickDay(PARTS.tasks, week); sel.salah = pickDay(PARTS.salah, week); sel.meals = pickDay(PARTS.meals, week); }
+  document.getElementById("wPrev").addEventListener("click", function(){ if(week <= FIRST_WEEK) return; week = addDays(week,-7); reselect(); render(); });
+  document.getElementById("wNext").addEventListener("click", function(){ if(week >= thisWeek) return; week = addDays(week,7); reselect(); render(); });
+  document.getElementById("mPrev").addEventListener("click", function(){ if(month <= FIRST_MONTH) return; month = addMonth(month,-1); render(); });
+  document.getElementById("mNext").addEventListener("click", function(){ if(month >= thisMonth) return; month = addMonth(month,1); render(); });
+
+  // ---------- render ----------
+  function render(){
+    var focusId = document.activeElement && document.activeElement.id;
+    var part = P();
+    var days = weekDays(part, week);
+    var counted = days.filter(function(d){ return d.counted; });
+    var first = days[0], last = days[days.length-1];
+
+    ["tasks","salah","meals"].forEach(function(k){ document.getElementById("part-"+k).setAttribute("aria-selected", k === partKey ? "true" : "false"); });
+    document.getElementById("eyebrow").textContent = part.eyebrow;
+
+    // week switcher
+    document.getElementById("wTitle").textContent =
+      week === thisWeek ? "This week" : (week === addDays(thisWeek,-7) ? "Last week" : "Week of " + first.date);
+    document.getElementById("wRange").textContent = "Sun " + first.date + " – " + part.lastName + " " + last.date;
+    document.getElementById("wPrev").disabled = week <= FIRST_WEEK;
+    document.getElementById("wNext").disabled = week >= thisWeek;
+
+    // tabs
+    var seven = part.nDays === 7;
+    var tabs = document.getElementById("tabs"); tabs.innerHTML = "";
+    tabs.className = "tabs" + (seven ? " seven" : "");
+    tabs.style.gridTemplateColumns = "repeat(" + part.nDays + ", minmax(0,1fr))";
+    days.forEach(function(d){
+      var len = part.items(d.k).length, n = countDone(part, d.k);
+      var b = el("button","tab");
+      b.type="button"; b.id="tab-"+d.k; b.setAttribute("role","tab");
+      b.setAttribute("aria-selected", d.k===sel[partKey] ? "true":"false");
+      b.setAttribute("aria-controls","panel");
+      b.setAttribute("aria-label", d.name + ", " + d.date);
+      var todayTag = '<span class="today' + (d.k===today && d.counted ? '' : ' off') + '" aria-hidden="true">Today</span>';
+      var nameTag = '<span class="dn">'+esc(d.short)+'</span><span class="dd">'+esc(seven ? d.n : d.date)+'</span>';
+      if(!d.counted){
+        b.disabled = true;
+        b.innerHTML = todayTag + nameTag + '<span class="dc">' + (seven ? "–" : "Before start") + '</span>';
+      } else {
+        b.innerHTML = todayTag + nameTag +
+          '<span class="dc"><span class="num">'+n+'/'+len+'</span></span>' +
+          '<span class="bar" aria-hidden="true"><i style="width:'+(len ? n/len*100 : 0)+'%"></i></span>';
+        b.addEventListener("click", function(){ sel[partKey] = d.k; render(); });
+      }
+      tabs.appendChild(b);
+    });
+
+    // day panel
+    var d = days.filter(function(x){ return x.k===sel[partKey]; })[0] || counted[0] || days[0];
+    var ph = phase(d.k), n = countDone(part, d.k), len = part.items(d.k).length;
+    var locked = ph !== "today" || !isReady(part) || d.k < part.start;
+    document.getElementById("dayTitle").textContent = d.name + ", " + d.date;
+    document.getElementById("dayCount").innerHTML = 'Done <b class="num">'+n+'</b> of <span class="num">'+len+'</span>';
+    document.getElementById("dayNote").textContent =
+      ph === "future" ? "This day hasn't come yet. You can check it off when it does." :
+      ph === "past"   ? "This day is over and locked." :
+      (partKey === "salah" ? "Check each prayer as soon as you finish it." : partKey === "meals" ? "Check each meal as you eat it." : "Tap a task as soon as you finish it.");
+    var o = state[part.coll][d.k] || {};
+    var dayK = d.k;
+    var ul = document.getElementById("tasks"), sg = document.getElementById("sgroups");
+    ul.innerHTML = ""; sg.innerHTML = "";
+    ul.hidden = partKey === "salah"; sg.hidden = partKey !== "salah";
+    var dsum = document.getElementById("daysum");
+    dsum.hidden = partKey !== "meals";
+    if(partKey === "meals") document.getElementById("daysumRows").innerHTML = macroRows(macroSum(o), 1);
+
+    if(partKey === "tasks"){
+      TASKS.forEach(function(t){
+        var on = !!o[t.id], f = fmt(t.t);
+        var li = el("li");
+        var b = el("button","trow");
+        b.type="button"; b.id="t-"+t.id;
+        b.style.setProperty("--cc","var("+TCAT[t.cat].v+")");
+        b.setAttribute("aria-pressed", on ? "true":"false");
+        b.disabled = locked;
+        b.innerHTML =
+          '<span class="tt"><span class="num">'+f.n+'</span><span class="ap">'+f.ap+'</span></span>' +
+          '<span class="tb"><span class="cat">'+esc(TCAT[t.cat].n)+'</span><span class="name">'+esc(t.title)+'</span></span>' +
+          '<span class="chk">'+CHECK_SVG+'</span>';
+        b.addEventListener("click", function(){ toggle(part, dayK, t.id); });
+        li.appendChild(b); ul.appendChild(li);
+      });
+    } else if(partKey === "meals"){
+      MEALS.forEach(function(m){
+        var on = !!o[m.id];
+        var li = el("li");
+        var b = el("button","trow");
+        b.type="button"; b.id="m-"+m.id;
+        b.style.setProperty("--cc","var(--m-food)");
+        b.setAttribute("aria-pressed", on ? "true":"false");
+        b.disabled = locked;
+        b.innerHTML =
+          '<span class="tt kcal"><span class="num">'+m.kcal+'</span><small>kcal</small></span>' +
+          '<span class="tb"><span class="name">'+esc(m.name)+'</span><span class="mac">Protein <span class="num">'+m.p+'</span> g · Carbs <span class="num">'+m.c+'</span> g · Fat <span class="num">'+m.f+'</span> g</span></span>' +
+          '<span class="chk">'+CHECK_SVG+'</span>';
+        b.addEventListener("click", function(){ toggle(part, dayK, m.id); });
+        li.appendChild(b); ul.appendChild(li);
+      });
+    } else {
+      salahGroups(d.k).forEach(function(g){
+        var gn = 0; g.items.forEach(function(it){ if(o[it.id]) gn++; });
+        var box = el("div","sg");
+        box.appendChild(el("h3", null, esc(g.name) + '<span class="c">' + gn + '/' + g.items.length + '</span>'));
+        var chips = el("div","chips");
+        g.items.forEach(function(it){
+          var on = !!o[it.id];
+          var b = el("button","chip");
+          b.type="button"; b.id="s-"+it.id;
+          b.style.setProperty("--cc","var("+SCAT[it.cat].v+")");
+          b.setAttribute("aria-pressed", on ? "true":"false");
+          b.setAttribute("aria-label", g.name + ": " + it.label);
+          b.disabled = locked;
+          b.innerHTML = '<span class="ic">'+CHECK_SVG+'</span><span>'+esc(it.label)+'</span>';
+          b.addEventListener("click", function(){ toggle(part, dayK, it.id); });
+          chips.appendChild(b);
+        });
+        box.appendChild(chips);
+        sg.appendChild(box);
+      });
+    }
+
+    // week tally
+    var wr = tally(part, counted.map(function(x){ return x.k; }));
+    document.getElementById("tRange").textContent = first.date + " – " + last.date;
+    document.getElementById("sDone").innerHTML = wr.done + '<small>/' + wr.total + '</small>';
+    document.getElementById("sMiss").textContent = wr.miss;
+    document.getElementById("sLeft").textContent = wr.left;
+    document.getElementById("final").hidden = !(counted.length && wr.pastN === counted.length);
+    document.getElementById("most").innerHTML = mostHTML(part, wr, "week");
+    var isTasks = partKey === "tasks";
+    document.getElementById("gridwrap").hidden = !isTasks;
+    document.getElementById("key").hidden = !isTasks;
+    document.getElementById("wRowsSub").hidden = isTasks;
+    document.getElementById("wRows").hidden = isTasks;
+    document.getElementById("wRowsSub").textContent = part.itemsSub;
+    if(isTasks){
+      var h = '<thead><tr><th scope="col" style="text-align:start">Task</th>';
+      days.forEach(function(dd){ h += '<th scope="col"' + (dd.k===sel.tasks ? ' class="sel"' : '') + '>' + esc(dd.short) + '<br><span class="num">' + dd.n + '</span></th>'; });
+      h += '<th scope="col">Total</th></tr></thead><tbody>';
+      TASKS.forEach(function(t){
+        var c = 0;
+        h += '<tr><th scope="row">' + esc(t.g) + '</th>';
+        days.forEach(function(dd){
+          var on = !!(state.days[dd.k] || {})[t.id], p = phase(dd.k);
+          if(!dd.counted) h += '<td><i class="dot off" title="Before start" aria-label="Before start">–</i></td>';
+          else if(on){ c++; h += '<td><i class="dot done" style="--cc:var(' + TCAT[t.cat].v + ')" title="Done" aria-label="Done"></i></td>'; }
+          else if(p === "past") h += '<td><i class="dot miss" title="Missed" aria-label="Missed">×</i></td>';
+          else h += '<td><i class="dot left" title="Still open" aria-label="Still open"></i></td>';
+        });
+        h += '<td class="tot">' + c + '/' + counted.length + '</td></tr>';
+      });
+      h += '</tbody>';
+      document.getElementById("grid").innerHTML = h;
+    } else {
+      document.getElementById("wRows").innerHTML = itemRows(part, wr);
+    }
+    var wx = avgHTML(part, counted.map(function(x){ return x.k; }));
+    document.getElementById("wExtraSub").hidden = !wx;
+    document.getElementById("wExtra").hidden = !wx;
+    document.getElementById("wExtra").innerHTML = wx;
+
+    // month tally
+    var mp = month.split("-"), ks = monthDays(part, month);
+    var mr = tally(part, ks);
+    document.getElementById("mName").textContent = MONL[+mp[1]-1] + " " + mp[0];
+    document.getElementById("mPrev").disabled = month <= FIRST_MONTH;
+    document.getElementById("mNext").disabled = month >= thisMonth;
+    document.getElementById("mDone").innerHTML = mr.done + '<small>/' + mr.total + '</small>';
+    document.getElementById("mMiss").textContent = mr.miss;
+    document.getElementById("mLeft").textContent = mr.left;
+    document.getElementById("mFinal").hidden = !(ks.length && mr.pastN === ks.length);
+    document.getElementById("mMost").innerHTML = mostHTML(part, mr, "month");
+    var groups = [], cur = null;
+    ks.forEach(function(k){ var w = sundayOf(k); if(!cur || cur.w !== w){ cur = {w:w, ks:[]}; groups.push(cur); } cur.ks.push(k); });
+    document.getElementById("mWeeks").innerHTML = groups.map(function(g){
+      var gr = tally(part, g.ks), lastK = g.ks[g.ks.length-1];
+      var lab = g.ks.length > 1 ? dlabel(g.ks[0]) + " – " + parse(lastK).getDate() : dlabel(lastK);
+      return rowHTML(lab, gr.total ? gr.done/gr.total : 0, gr.done + "/" + gr.total);
+    }).join("");
+    document.getElementById("mItemsSub").textContent = part.itemsSub;
+    document.getElementById("mItems").innerHTML = itemRows(part, mr);
+    var mx = avgHTML(part, ks);
+    document.getElementById("mExtraSub").hidden = !mx;
+    document.getElementById("mExtra").hidden = !mx;
+    document.getElementById("mExtra").innerHTML = mx;
+
+    if(focusId){ var f2 = document.getElementById(focusId); if(f2) f2.focus({preventScroll:true}); }
+  }
+
+  render();
+  document.addEventListener("visibilitychange", function(){ if(!document.hidden) refreshDay(); });
+  window.addEventListener("focus", refreshDay);
+  window.addEventListener("pageshow", refreshDay);
+  setInterval(refreshDay, 60000);
+
+  // ---------- local storage + seed of earlier checks ----------
+  var SEED = {"days":{"2026-10-27":{"cy1":true,"cy2":true,"gym":true,"review":true,"tasks":true,"vocab":true,"wake":true},"2026-10-28":{"cy1":true,"cy2":true,"gym":true,"review":true,"sleep":true,"tasks":true,"vocab":true,"wake":true},"2026-10-29":{"cy1":true,"cy2":true,"review":true,"sleep":true,"tasks":true,"vocab":true,"wake":true},"2026-11-01":{"cy2":true,"sleep":true},"2026-11-02":{"cy2":true,"gym":true,"sleep":true,"vocab":true},"2026-11-03":{"cy1":true,"cy2":true,"gym":true,"sleep":true,"vocab":true},"2026-11-04":{"book":true,"cy1":true,"cy2":true,"gym":true,"review":true,"sleep":true,"tasks":true,"vocab":true,"wake":true},"2026-11-05":{"cy1":true,"cy2":true,"wake":true},"2026-11-08":{"cy1":true,"cy2":true,"gym":true,"tasks":true,"vocab":true},"2026-11-09":{"tasks":true},"2026-11-12":{"cy1":true,"cy2":true,"vocab":true,"wake":true},"2026-11-15":{"cy1":true,"cy2":true,"vocab":true},"2026-11-17":{"book":true,"cy1":true,"cy2":true,"gym":true,"review":true,"sleep":true,"tasks":true,"vocab":true,"wake":true}},"salah":{"2026-10-28":{"asr_pray":true,"fajr_pray":true,"fajr_sunnah":true,"isha_early":true,"isha_pray":true,"maghrib_pray":true,"qiyam":true},"2026-10-29":{"dhuhr_pray":true,"dhuhr_sa":true},"2026-10-30":{"isha_pray":true,"maghrib_early":true,"maghrib_pray":true},"2026-10-31":{"asr_early":true,"asr_pray":true,"dhuhr_pray":true},"2026-11-01":{"asr_early":true,"asr_pray":true,"fajr_pray":true},"2026-11-02":{"asr_pray":true,"dhuhr_pray":true,"fajr_early":true,"fajr_pray":true,"maghrib_pray":true},"2026-11-03":{"fajr_early":true,"fajr_pray":true,"maghrib_pray":true},"2026-11-04":{"asr_early":true,"asr_pray":true,"dhuhr_early":true,"dhuhr_pray":true,"dhuhr_quran":true,"dhuhr_sa":true,"dhuhr_sb":true,"fajr_early":true,"fajr_pray":true,"fajr_sunnah":true,"isha_early":true,"isha_pray":true,"isha_sunnah":true,"maghrib_early":true,"maghrib_pray":true,"maghrib_sunnah":true,"qiyam":true},"2026-11-06":{"asr_pray":true,"dhuhr_early":true,"dhuhr_pray":true,"dhuhr_sa":true,"maghrib_pray":true},"2026-11-08":{"asr_pray":true,"dhuhr_pray":true},"2026-11-09":{"isha_pray":true},"2026-11-12":{"dhuhr_early":true,"dhuhr_pray":true,"dhuhr_sb":true,"fajr_pray":true,"qiyam":true},"2026-11-15":{"asr_pray":true,"fajr_pray":true},"2026-11-17":{"asr_early":true,"asr_pray":true,"dhuhr_early":true,"dhuhr_pray":true,"dhuhr_quran":true,"dhuhr_sa":true,"dhuhr_sb":true,"fajr_early":true,"fajr_pray":true,"fajr_sunnah":true,"isha_early":true,"isha_pray":true,"isha_sunnah":true,"maghrib_early":true,"maghrib_pray":true,"maghrib_sunnah":true,"qiyam":true},"2026-11-21":{"isha_early":true,"isha_pray":true,"isha_sunnah":true}},"meals":{"2026-10-28":{"breakfast":true,"dinner":true,"lunch":true,"snack":true},"2026-10-29":{"breakfast":true,"lunch":true,"snack":true},"2026-11-02":{"breakfast":true,"snack":true},"2026-11-03":{"breakfast":true,"lunch":true,"snack":true},"2026-11-04":{"breakfast":true,"dinner":true,"lunch":true,"snack":true},"2026-11-10":{"lunch":true},"2026-11-15":{"breakfast":true,"lunch":true},"2026-11-17":{"breakfast":true,"dinner":true,"lunch":true,"snack":true}}};
+  loadLocal();
+  try{ if(!localStorage.getItem("sijil-seeded")){ ["days","salah","meals"].forEach(function(c){ Object.keys(SEED[c]).forEach(function(k){ if(!state[c][k]) state[c][k] = SEED[c][k]; }); }); saveLocal(); localStorage.setItem("sijil-seeded","1"); } }catch(e){}
+  try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
+  render();
+
+  // ---------- copy a week ----------
+  function weekText(w){
+    var lines = ["Five-Day Log, week of " + dlabel(w) + " – " + dlabel(addDays(w,6))];
+    [PARTS.tasks, PARTS.salah, PARTS.meals].forEach(function(part){
+      lines.push(""); lines.push(part.key.toUpperCase());
+      weekDays(part, w).forEach(function(d){
+        if(!d.counted) return;
+        var o = state[part.coll][d.k] || {}, items = part.items(d.k);
+        var done = items.filter(function(it){ return o[it.id]; }).map(function(it){ return it.id; });
+        lines.push(d.k + " " + d.short + ": " + done.length + "/" + items.length + (done.length ? " (" + done.join(", ") + ")" : ""));
+      });
+    });
+    return lines.join("\n");
+  }
+  function doCopy(w){
+    var t = weekText(w), box = document.getElementById("copybox"), msg = document.getElementById("copyMsg");
+    box.value = t;
+    function fallback(){ box.hidden = false; box.focus(); box.select(); msg.textContent = "Select all the text below and copy it."; }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(t).then(function(){ box.hidden = true; msg.textContent = "Copied. Paste it in your chat with Claude."; }, fallback);
+    } else fallback();
+  }
+  document.getElementById("copyWeek").addEventListener("click", function(){ doCopy(addDays(thisWeek,-7)); });
+  document.getElementById("copyThis").addEventListener("click", function(){ doCopy(thisWeek); });
+
+  if("serviceWorker" in navigator){ window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); }); }
+})();
+</script>
+</body></html>
