@@ -299,7 +299,8 @@ body{padding-top:calc(28px + env(safe-area-inset-top,0px)); padding-bottom:calc(
   <section class="tally" aria-labelledby="cpTitle">
     <h2 id="cpTitle">Send the week to Claude</h2>
     <p class="most" style="border:0;padding:0">On Sunday, tap the button, then paste the text into your chat with Claude for the weekly review.</p>
-    <div class="copybar"><button class="copybtn" type="button" id="copyWeek">Copy last week</button><button class="copybtn" type="button" id="copyThis">Copy this week</button><span class="copymsg" id="copyMsg" role="status"></span></div>
+    <div class="copybar"><button class="copybtn" type="button" id="copyWeek">Copy last week</button><button class="copybtn" type="button" id="copyThis">Copy this week</button>
+      <button class="copybtn" type="button" id="copyAll">Copy everything</button><span class="copymsg" id="copyMsg" role="status"></span></div>
     <textarea id="copybox" readonly hidden aria-label="Week summary"></textarea>
   </section>
 
@@ -825,15 +826,17 @@ body{padding-top:calc(28px + env(safe-area-inset-top,0px)); padding-bottom:calc(
     return lines.join("\n");
   }
   function doCopy(w){
-    var t = weekText(w), box = document.getElementById("copybox"), msg = document.getElementById("copyMsg");
+    var t = w === null ? JSON.stringify({app:"daylog", days:state.days, salah:state.salah, meals:state.meals}) : weekText(w), box = document.getElementById("copybox"), msg = document.getElementById("copyMsg");
     box.value = t;
     function fallback(){ box.hidden = false; box.focus(); box.select(); msg.textContent = "Select all the text below and copy it."; }
     if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(t).then(function(){ box.hidden = true; msg.textContent = "Copied. Paste it in your chat with Claude."; }, fallback);
+      navigator.clipboard.writeText(t).then(function(){ box.hidden = true; msg.textContent = w === null ? "Copied your whole log. Open AI Routine, then Dayline, then Plan, and paste it there." : "Copied. Paste it in your chat with Claude."; }, fallback);
     } else fallback();
   }
   document.getElementById("copyWeek").addEventListener("click", function(){ doCopy(addDays(thisWeek,-7)); });
   document.getElementById("copyThis").addEventListener("click", function(){ doCopy(thisWeek); });
+  // the whole log as one piece of text, to paste in AI Routine > Dayline > Plan > "Bring your old log"
+  document.getElementById("copyAll").addEventListener("click", function(){ loadLocal(); doCopy(null); });
 
   if("serviceWorker" in navigator){ window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); }); }
 })();
